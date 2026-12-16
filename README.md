@@ -6,7 +6,7 @@ A Next.js, TypeScript and React product on the Claude API that turns a plain-Eng
 
 ## The problem
 
-Building an agent in AI Agent Studio by hand takes hours, and most of the failures are silent. A hand-written workflow file imports as an empty canvas. Two return steps under one branch break the import with no error message. A code step that uses `if`/`else` won't save. A prompt with line breaks fails to save, again with no explanation. On top of that, a general-purpose model makes up the REST API field names it calls.
+Building an agent in AI Agent Studio by hand takes hours to days, and most of the failures are silent. A hand-written workflow file imports as an empty canvas. Two return steps under one branch break the import with no error message. A code step that uses `if`/`else` won't save. A prompt with line breaks fails to save, again with no explanation. On top of that, a general-purpose model makes up the REST API field names it calls.
 
 I hit all of these building agents against real systems. This app captures those lessons so the next agent starts from what's known to work.
 
