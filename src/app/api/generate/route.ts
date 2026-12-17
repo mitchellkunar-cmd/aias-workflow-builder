@@ -45,7 +45,7 @@ export async function POST(request: Request) {
         try {
           const stream = anthropic.messages.stream({
             model,
-            max_tokens: 16000,
+            max_tokens: 32000,
             system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
             messages: formattedMessages,
           });
