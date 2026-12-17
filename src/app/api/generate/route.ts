@@ -12,6 +12,14 @@ const VALID_MODELS = [
 
 const DEFAULT_MODEL = "claude-sonnet-5";
 
+// Workflow JSON runs long. Sonnet 5 and Opus 4.8 allow far more than this;
+// Haiku 4.5 has a lower output ceiling, so it keeps the smaller budget.
+const MAX_TOKENS: Record<string, number> = {
+  "claude-opus-4-8": 64000,
+  "claude-sonnet-5": 64000,
+  "claude-haiku-4-5": 32000,
+};
+
 // Cost per million tokens (input / output). Standard sticker pricing.
 const PRICING: Record<string, { input: number; output: number }> = {
   "claude-opus-4-8": { input: 5, output: 25 },
@@ -45,10 +53,17 @@ export async function POST(request: Request) {
         try {
           const stream = anthropic.messages.stream({
             model,
-            max_tokens: 32000,
+            max_tokens: MAX_TOKENS[model] ?? 32000,
             system: [{ type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } }],
             messages: formattedMessages,
-          });
+            // Adaptive thinking is on by default and its tokens count against
+            // max_tokens, but we only forward text_delta events — so reasoning
+            // silently consumed most of the budget and the JSON was truncated
+            // mid-object. Low effort keeps the budget on the workflow itself.
+            // Cast: @anthropic-ai/sdk 0.39 predates output_config and doesn't
+            // type it. The field is still sent, and the API honours it.
+            ...({ output_config: { effort: "low" } } as object),
+          } as Parameters<typeof anthropic.messages.stream>[0]);
 
           for await (const event of stream) {
             if (
@@ -65,6 +80,19 @@ export async function POST(request: Request) {
 
           // Get usage from the final message
           const finalMessage = await stream.finalMessage();
+
+          // A truncated response never closes its ``` fence, so the JSON panel
+          // silently finds nothing and reads "No workflow generated yet" —
+          // indistinguishable from never having run. Say so explicitly.
+          if (finalMessage.stop_reason === "max_tokens") {
+            const truncated = JSON.stringify({
+              error:
+                "Output was cut off at the token limit, so the workflow JSON is incomplete. " +
+                "Shorten the prompt — paste only the build instructions, not the full ideation write-up — and try again.",
+            });
+            controller.enqueue(encoder.encode(`data: ${truncated}\n\n`));
+          }
+
           const usage = finalMessage.usage;
           if (usage) {
             const pricing = PRICING[model] || PRICING[DEFAULT_MODEL];
